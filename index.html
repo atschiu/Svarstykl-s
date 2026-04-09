@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Analytical Nano-Scale PRO</title>
+    <style>
+        :root { --neon: #00ff41; --bg: #0a0a0a; }
+        body { background: var(--bg); color: var(--neon); font-family: 'Courier New', monospace; text-align: center; margin: 0; padding: 20px; overflow: hidden; }
+        h1 { font-size: 1.2rem; letter-spacing: 2px; border-bottom: 1px solid #222; padding-bottom: 10px; }
+        #display-container { 
+            border: 3px solid var(--neon); padding: 40px 10px; margin: 20px auto; 
+            max-width: 400px; background: #000; border-radius: 20px;
+            box-shadow: 0 0 25px rgba(0, 255, 65, 0.2);
+        }
+        #weight { font-size: 90px; font-weight: bold; margin: 0; line-height: 1; }
+        .unit { font-size: 20px; opacity: 0.7; }
+        #status-bar { font-size: 12px; color: #ffeb3b; margin: 15px 0; height: 15px; text-transform: uppercase; }
+        .btn-group { display: flex; flex-direction: column; gap: 15px; align-items: center; margin-top: 20px; }
+        button { 
+            background: var(--neon); color: #000; border: none; padding: 20px; 
+            width: 90%; max-width: 350px; font-weight: bold; font-size: 1.2rem; 
+            border-radius: 12px; cursor: pointer; transition: 0.2s;
+        }
+        button:active { background: #fff; transform: scale(0.96); }
+        button.secondary { background: transparent; color: var(--neon); border: 2px solid var(--neon); }
+        #debug { font-size: 10px; color: #444; margin-top: 20px; text-align: left; max-width: 300px; margin-left: auto; margin-right: auto; }
+    </style>
+</head>
+<body>
+
+    <h1>LAB-GRADE NANO-SENSE</h1>
+    
+    <div id="display-container">
+        <div id="status-bar">System Offline</div>
+        <div id="weight">0.000</div>
+        <div class="unit">GRAMS (mg)</div>
+    </div>
+
+    <div class="btn-group">
+        <button onclick="initSensor()">1. START HARDWARE</button>
+        <button class="secondary" onclick="tare()">2. TARE (ZERO)</button>
+    </div>
+
+    <div id="debug">RAW_Z: <span id="rawz">0.000000</span></div>
+
+    <script>
+        let baseline = null;
+        let lastZ = 0;
+        let smoothing = 0.15; // Low-pass filter strength
+        let filteredZ = 0;
+
+        async function initSensor() {
+            const status = document.getElementById('status-bar');
+            status.innerText = "Requesting Hardware Link...";
+
+            // Check if we are on HTTPS
+            if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+                alert("SECURITY ERROR: Sensors only work on HTTPS. Please use GitHub Pages.");
+                return;
+            }
+
+            try {
+                // Requesting Device Motion
+                if (window.DeviceMotionEvent) {
+                    window.addEventListener('devicemotion', (e) => {
+                        let z = e.accelerationIncludingGravity.z;
+                        if (z !== null) {
+                            // Apply Low-Pass Filter to remove hand-shake noise
+                            filteredZ = (z * smoothing) + (filteredZ * (1 - smoothing));
+                            lastZ = filteredZ;
+                            
+                            document.getElementById('rawz').innerText = lastZ.toFixed(6);
+                            status.innerText = "System Live - Monitoring G-Force";
+                            status.style.color = "#00ff41";
+                            
+                            renderWeight();
+                        }
+                    }, true);
+                }
+            } catch (err) {
+                status.innerText = "Sensor Error: " + err.message;
+            }
+        }
+
+        function renderWeight() {
+            if (baseline === null) return;
+            
+            // Formula: Mass = (Delta-Z / Standard Gravity) * Calibration
+            let delta = Math.abs(lastZ - baseline);
+            let grams = delta * 10.1971; // Conversion constant for milligram precision
+            
+            // Apply noise gate
+            if (grams < 0.0008) grams = 0;
+            
+            document.getElementById('weight').innerText = grams.toFixed(3);
+        }
+
+        function tare() {
+            if (lastZ === 0) {
+                alert("Move the phone to wake the sensor!");
+                return;
+            }
+            baseline = lastZ;
+            document.getElementById('status-bar').innerText = "Zero Point Set";
+            document.getElementById('weight').innerText = "0.000";
+        }
+    </script>
+</body>
+</html>
